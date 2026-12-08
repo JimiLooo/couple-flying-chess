@@ -120,6 +120,35 @@ test('partner choice favors occupants, one card per landing and no movement on s
   assert.deepEqual(act(g, roll, '0', duo).pending.participantIds, ['0', '1']);
 });
 
+test('task refusal uses the card level for the drink copy and L5 cannot be refused', () => {
+  for (const level of [1, 2, 3, 4]) {
+    const source = pack(make(`L${level}`, 1, 'interaction', level));
+    const ready = open(seats, undefined, source);
+    const step = ready.board.findIndex((tile) => tile.kind === 'interaction' && tile.level === level);
+    assert.ok(step > 0);
+    const game = act(at(step, seats, undefined, source), roll, '0', source);
+    const declined = act(game, decline, '0', source);
+    const settled = act(declined, skip, '0', source);
+    assert.equal(settled.lastForfeit.drinkLevel, level);
+  }
+
+  const source = pack(make('L5', 1, 'interaction', 5));
+  const ready = open(seats, undefined, source);
+  const step = ready.board.findIndex((tile) => tile.kind === 'interaction' && tile.level === 5);
+  const game = act(at(step, seats, undefined, source), roll, '0', source);
+  assert.throws(() => act(game, decline, '0', source), /L5.*不能拒绝/);
+});
+
+test('drink landings require the drink confirmation and cannot be refused', () => {
+  const ready = open(seats);
+  const step = ready.board.findIndex((tile) => tile.kind === 'drink');
+  assert.ok(step > 0);
+  const game = act(at(step, seats), roll, '0');
+  assert.equal(game.phase, 'drink');
+  assert.throws(() => act(game, { type: 'forfeit', penalty: 'retreat' }), /喝酒位不能拒绝/);
+  assert.equal(act(game, done).phase, 'roll');
+});
+
 test('ordinary cards are completed by the roller and cannot be redrawn', () => {
   const custom = pack(make('约会 A', 2, 'interaction', 2), make('约会 B', 2, 'interaction', 2));
   const g = at(3, seats, { drink: false, maxLevel: 5 }, custom);

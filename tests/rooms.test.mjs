@@ -182,7 +182,7 @@ test('code-only players have usable identities and the host can edit every seat'
   const f = await fixture(t);
   const { host, peers: [, guest, third], room: initial } = await lobby(f, 3);
   const seatId = guest.session.id;
-  assert.deepEqual(initial.seats.map((s) => s.name), ['玩家 1', '玩家 2', '玩家 3']);
+  assert.deepEqual(initial.seats.map((s) => s.name), ['妙', '丽', '慧']);
   assert.deepEqual(initial.seats.map((s) => s.avatar), AVATARS.slice(0, 3));
   for (const invalid of [
     { seatId: host.session.id, profile: { name: '冒名' } },

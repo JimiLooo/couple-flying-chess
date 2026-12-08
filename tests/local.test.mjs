@@ -40,6 +40,7 @@ test('fresh table is playable with three seats, a single shared theme and a resu
     data.drafts.map((d) => d.gender),
     ['male', 'female', 'female']
   );
+  assert.deepEqual(data.drafts.map((d) => d.name), ['妙', '丽', '慧']);
   assert.equal(data.themeId, PLAYABLE_THEMES[0].id);
   data.match = newMatch(data.drafts, PLAYABLE_THEMES[0]);
   saveLocal(db, data);
@@ -65,7 +66,7 @@ test('old two-player saves retain the library and configured names and add a thi
   const data = loadLocal(db);
   assert.deepEqual(
     data.drafts.map((d) => d.name),
-    ['北北', '东东', '玩家 3']
+    ['北北', '东东', '慧']
   );
   assert.equal(data.match, null);
   assert.equal(data.themeId, pack.id);

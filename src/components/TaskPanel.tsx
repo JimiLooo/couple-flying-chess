@@ -1,6 +1,6 @@
 import { retreatStep, type GameAction, type GameState } from '../game/engine';
 import { seatName } from '../game/tasks';
-import { TILE_NAMES } from '../game/rules';
+import { forfeitDrinkLabel, TILE_NAMES } from '../game/rules';
 
 interface Controls {
   game: GameState;
@@ -11,13 +11,15 @@ interface Controls {
 export function ForfeitChoices({ game, blocked, onPlay }: Controls) {
   const actor = game.players.find((p) => p.id === game.turnId)!;
   const back = retreatStep(game);
+  const level = game.pending?.level ?? game.targetLevel ?? 1;
+  const drinkLabel = game.rules.drink ? forfeitDrinkLabel(level) : '喝水';
   return <>
     <div className="row-actions">
       <button className="secondary" disabled={blocked} onClick={() => onPlay({ type: 'forfeit', penalty: 'retreat' })}>
         回退到第 {back} 格
       </button>
       <button className="secondary" disabled={blocked} onClick={() => onPlay({ type: 'forfeit', penalty: 'drink' })}>
-        {game.rules.drink ? '喝一口' : '喝水'} · {actor.step === 48 ? '留在终点' : '留在本格'}
+        {drinkLabel} · {actor.step === 48 ? '留在终点' : '留在本格'}
       </button>
     </div>
     {actor.step === 48 && <small>回退后继续比赛，留在终点则获胜。</small>}
@@ -80,7 +82,7 @@ export function TaskPanel({
             {finish ? '完成终点挑战' : '完成任务'}
           </button>
         )}
-        {participantHere && (
+        {participantHere && card.level < 5 && (
           <button
             className="secondary"
             disabled={blocked}
@@ -90,6 +92,7 @@ export function TaskPanel({
           </button>
         )}
       </div>
+      {card.level === 5 && <small>L5 任务不能拒绝，必须完成。</small>}
       {!actorHere && <small>等待{seatName(actor, game.players)}完成任务</small>}
     </section>
   );

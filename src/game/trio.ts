@@ -1,6 +1,7 @@
 import type { Gender, TargetMode, TaskMain } from '../types/index.ts';
 
 export const SEAT_GENDERS = ['male', 'female', 'female'] as const;
+export const DEFAULT_SEAT_NAMES = ['妙', '丽', '慧'] as const;
 export const SEAT_COUNT = SEAT_GENDERS.length;
 
 type GenderSeat = { gender: Gender };

@@ -19,6 +19,10 @@ export const LEVELS = [1, 2, 3, 4, 5] as const;
 export function isLevel(value: unknown): value is ThemeLevel {
   return LEVELS.some((level) => level === value);
 }
+
+export function forfeitDrinkLabel(level: ThemeLevel): string {
+  return ({ 1: '喝一口', 2: '喝两口', 3: '喝三口', 4: '喝一杯', 5: '不可拒绝' })[level];
+}
 export function readRules(raw: unknown): TableRules | null {
   if (
     !raw ||

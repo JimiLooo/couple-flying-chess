@@ -15,7 +15,7 @@ import {
 import { DEFAULT_RULES, isLevel, readRules, type TableRules } from './rules.ts';
 import { mergeTasks, readTask } from './tasks.ts';
 import { restoreGame, type SaveVersion } from './restore.ts';
-import { SEAT_GENDERS } from './trio.ts';
+import { DEFAULT_SEAT_NAMES, SEAT_GENDERS } from './trio.ts';
 
 export const LEGACY_KEY = 'couples-ludo-game-state';
 export const LOCAL_KEY = 'couples-ludo:v7';
@@ -142,7 +142,7 @@ function restoreDrafts(saved: Record<string, unknown>[]): Draft[] {
     ids.add(id);
     return {
       id,
-      name: typeof old?.name === 'string' ? old.name : `玩家 ${index + 1}`,
+      name: typeof old?.name === 'string' ? old.name : DEFAULT_SEAT_NAMES[index],
       avatar: validAvatar(old?.avatar) ? old.avatar : AVATARS[index],
       gender: validGender(old?.gender) ? old.gender : gender,
     };

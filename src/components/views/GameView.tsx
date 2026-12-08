@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import { retreatStep, type GameState, type GameAction } from '../../game/engine';
+import { type GameState, type GameAction } from '../../game/engine';
 import type { Seat } from '../../hooks/useRoom';
 import { Avatar } from '../ProfileForm';
 import { GameBoard } from '../GameBoard';
 import { Dice } from '../Dice';
+import { forfeitDrinkLabel } from '../../game/rules';
 import { seatName } from '../../game/tasks';
 import { ForfeitChoices, TaskPanel } from '../TaskPanel';
 import { Rulebook } from '../GameRules';
@@ -63,7 +64,8 @@ export function GameView({
   const actor = game.players.find((p) => p.id === game.turnId)!;
   const outcome = game.lastForfeit;
   const settledBy = outcome && game.players.find((p) => p.id === outcome.playerId);
-  const result = outcome && settledBy && `${seatName(settledBy, game.players)}${outcome.penalty === 'retreat' ? '已回退到' : '选择喝一口，留在'}第 ${outcome.step} 格。`;
+  const drinkLabel = game.rules.drink ? forfeitDrinkLabel(outcome?.drinkLevel ?? 1) : '喝水';
+  const result = outcome && settledBy && `${seatName(settledBy, game.players)}${outcome.penalty === 'retreat' ? '已回退到' : `选择${drinkLabel}，留在`}第 ${outcome.step} 格。`;
   const move = game.lastMove;
   const landedOnBlank = move && game.board[move.path[move.path.length - 1]].kind === 'blank';
   const actorIndex = game.players.indexOf(actor);
@@ -157,13 +159,11 @@ export function GameView({
         {!animated && (game.phase === 'drink' || game.phase === 'empty') && (
           <section className="decision task-panel" aria-live="polite" data-testid="landing-rule">
             <h2>{game.phase === 'drink' ? '喝酒格' : '本格及更高等级的题已抽完'}</h2>
-            {game.phase === 'drink' && <p className="card-text">喝一口酒。</p>}
+            {game.phase === 'drink' && <p className="card-text">喝半杯酒，不能拒绝。</p>}
             {mine(actor.id) ? <div className="row-actions">
               <button className="primary" disabled={blocked} onClick={() => onPlay({ type: 'respond', accept: true })}>
-                {actor.step === 48 ? '结算终点' : '下一位'}
+                {game.phase === 'drink' ? '喝半杯酒' : actor.step === 48 ? '结算终点' : '下一位'}
               </button>
-              {game.phase === 'drink' && <button className="secondary" disabled={blocked}
-                onClick={() => onPlay({ type: 'forfeit', penalty: 'retreat' })}>回退到第 {retreatStep(game)} 格</button>}
             </div> : <small>等待{seatName(actor, game.players)}结算。</small>}
           </section>
         )}
@@ -193,7 +193,8 @@ export function GameView({
                 );
               })}
             </div>
-            {mine(actor.id) && <details key={`${game.turnNumber}-${game.targetText ?? ''}`} className="decline-picker">
+            {game.targetLevel === 5 && <small>L5 任务不能拒绝，必须完成。</small>}
+            {mine(actor.id) && game.targetLevel !== 5 && <details key={`${game.turnNumber}-${game.targetText ?? ''}`} className="decline-picker">
               <summary>放弃任务</summary>
               <ForfeitChoices game={game} blocked={blocked} onPlay={onPlay} />
             </details>}

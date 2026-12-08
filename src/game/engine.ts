@@ -1,5 +1,5 @@
 import { spreadTaskKinds } from './boardPattern.ts';
-import type { Task } from '../types/index.ts';
+import type { Task, ThemeLevel } from '../types/index.ts';
 import { drawCard, type Selection } from './draw.ts';
 import { validateIdentity, type PlayerIdentity, type TaskDeck } from './profile.ts';
 import {
@@ -47,9 +47,10 @@ export interface GameState {
   phase: 'roll' | 'target' | 'task' | 'finish' | 'drink' | 'empty' | 'won';
   candidates: string[];
   targetText?: string;
+  targetLevel?: ThemeLevel;
   pending: Pending | null;
   winnerId: string | null;
-  lastForfeit: { playerId: string; penalty: Forfeit; step: number } | null;
+  lastForfeit: { playerId: string; penalty: Forfeit; step: number; drinkLevel?: ThemeLevel } | null;
   lastMove: {
     turnNumber: number;
     playerId: string;
@@ -86,6 +87,7 @@ export function publicGame({
     turnNumber,
     phase,
     candidates,
+    ...(phase === 'target' && selection ? { targetLevel: selection.task.level } : {}),
     ...(phase === 'target' && selection?.task.target === 'choose'
       ? { targetText: resolveTask(selection.task, players, [turnId]) } : {}),
     pending,
@@ -209,10 +211,16 @@ export function retreatStep(game: GameState): number {
 function finishCard(game: Game, deck: TaskDeck, penalty?: Forfeit): Game {
   const actor = game.players.find((p) => p.id === game.turnId)!;
   const step = penalty === 'retreat' ? retreatStep(game) : actor.step;
+  const drinkLevel = penalty === 'drink' ? game.pending?.level ?? game.selection?.task.level : undefined;
   const settled: Game = {
     ...game, selection: null, pending: null, candidates: [],
     players: step === actor.step ? game.players : game.players.map((p) => p.id === actor.id ? { ...p, step } : p),
-    lastForfeit: penalty ? { playerId: actor.id, penalty, step } : null,
+    lastForfeit: penalty ? {
+      playerId: actor.id,
+      penalty,
+      step,
+      ...(drinkLevel !== undefined ? { drinkLevel } : {}),
+    } : null,
   };
   if (step === 48) return { ...settled, phase: 'won', winnerId: actor.id };
   return nextTurn(settled, deck);
@@ -222,8 +230,10 @@ function respond(game: Game, actorId: string, action: GameAction, deck: TaskDeck
   const card = game.pending!;
   if (!card.participantIds.includes(actorId)) throw new Error('请由本张卡的参与者操作');
   if (card.declined) throw new Error('任务已放弃，请选择回退或喝一口');
-  if (action.type === 'respond' && action.accept === false)
+  if (action.type === 'respond' && action.accept === false) {
+    if (card.level === 5) throw new Error('L5任务不能拒绝');
     return { ...game, pending: { ...card, declined: true } };
+  }
   if (action.type !== 'respond' || action.accept !== true) throw new Error('当前步骤不能执行此操作');
   if (actorId !== game.turnId) throw new Error('请由本回合玩家完成任务');
   return finishCard(game, deck);
@@ -238,13 +248,14 @@ export function advance(
   if (!action || typeof action !== 'object') throw new Error('无效的操作');
   if (game.phase === 'drink' || game.phase === 'empty') {
     if (actorId !== game.turnId) throw new Error('请等待自己的回合');
+    if (game.phase === 'drink' && action.type === 'forfeit') throw new Error('喝酒位不能拒绝');
     if (action.type === 'respond' && action.accept === true) return finishCard(game, deck);
-    if (game.phase === 'drink' && action.type === 'forfeit' && action.penalty === 'retreat')
-      return finishCard(game, deck, 'retreat');
     throw new Error('请先结算当前落点');
   }
   if (action.type === 'forfeit' && (game.pending || game.phase === 'target')) {
     if (actorId !== game.turnId) throw new Error('请由本回合玩家选择放弃后的结算方式');
+    const taskLevel = game.pending?.level ?? game.selection?.task.level;
+    if (taskLevel === 5) throw new Error('L5任务不能拒绝');
     if (action.penalty !== 'retreat' && action.penalty !== 'drink') throw new Error('请选择回退或喝一口');
     return finishCard(game, deck, action.penalty);
   }

@@ -70,9 +70,9 @@ test('同屏三人共用一个主题，从开局到首座获胜', async ({ page 
       continue;
     }
     if (await landing.evaluate(tile => tile.classList.contains('drink'))) {
-      await expect(page.getByTestId('landing-rule')).toContainText('喝一口酒。');
+      await expect(page.getByTestId('landing-rule')).toContainText('喝半杯酒，不能拒绝。');
       await expect(page.getByTestId('task-card')).toHaveCount(0);
-      await page.getByRole('button', { name: '下一位', exact: true }).click();
+      await page.getByRole('button', { name: '喝半杯酒', exact: true }).click();
       continue;
     }
     await expect(page.locator('.target-list, [data-testid="task-card"]')).toBeVisible();
@@ -163,7 +163,7 @@ test('窄屏棋盘的底色表示等级，图标表示类型，同格棋子和�
     await expect(page.getByTestId('task-card')).toHaveCount(0);
     await expect(roll).toBeEnabled();
   }
-  await expect(blank).toHaveAccessibleName(/玩家 1，玩家 2，玩家 3/);
+  await expect(blank).toHaveAccessibleName(/妙，丽，慧/);
   const fits = await blank.evaluate(tile => {
     const icon = tile.querySelector('svg')!.getBoundingClientRect();
     const number = tile.querySelector('small')!.getBoundingClientRect();
@@ -173,7 +173,7 @@ test('窄屏棋盘的底色表示等级，图标表示类型，同格棋子和�
   });
   expect(fits).toBe(true);
   await page.reload();
-  await expect(blank).toHaveAccessibleName(/玩家 1，玩家 2，玩家 3/);
+  await expect(blank).toHaveAccessibleName(/妙，丽，慧/);
   await expect(roll).toBeEnabled();
 });
 
@@ -452,7 +452,7 @@ test('三个手机使用默认主题并看到同一张任务卡', async ({ page:
   );
   try {
     const clients = [host, ...(await Promise.all(guests.map((context) => context.newPage())))];
-    const names = ['玩家 1', '玩家 2', '玩家 3'];
+    const names = ['妙', '丽', '慧'];
     await host.goto('/');
     await host.getByRole('button', { name: '创建房间' }).click();
     const code = await host.getByTestId('room-code').innerText();

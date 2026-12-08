@@ -11,7 +11,7 @@ import {
 } from '../src/game/profile.ts';
 
 import { DEFAULT_RULES, taskGroups } from '../src/game/rules.ts';
-import { SEAT_COUNT } from '../src/game/trio.ts';
+import { DEFAULT_SEAT_NAMES, SEAT_COUNT } from '../src/game/trio.ts';
 
 const DEFAULT_ROOM_DECK = validateDeck(PLAYABLE_THEMES[0]);
 const GRACE_MS = 60_000;
@@ -266,7 +266,7 @@ export class RoomAuthority {
           const seat = {
             id: randomUUID(),
             token: randomBytes(32).toString('base64url'),
-            profile: { name: `玩家 ${slot + 1}`, avatar: AVATARS[slot], gender: 'female' },
+            profile: { name: DEFAULT_SEAT_NAMES[slot], avatar: AVATARS[slot], gender: 'female' },
             color: COLORS[slot],
             peer: null,
             graceUntil: null,

@@ -161,8 +161,14 @@ export function restoreGame(
   if (outcome !== undefined && outcome !== null) {
     if (!isRecord(outcome) || typeof outcome.playerId !== 'string' ||
         !players.some((p) => p.id === outcome.playerId && p.step === outcome.step) ||
-        !inRange(outcome.step, 0, 48) || (outcome.penalty !== 'drink' && outcome.penalty !== 'retreat')) return null;
-    game.lastForfeit = { playerId: outcome.playerId, penalty: outcome.penalty, step: outcome.step };
+        !inRange(outcome.step, 0, 48) || (outcome.penalty !== 'drink' && outcome.penalty !== 'retreat') ||
+        (outcome.drinkLevel !== undefined && (outcome.penalty !== 'drink' || !isLevel(outcome.drinkLevel)))) return null;
+    game.lastForfeit = {
+      playerId: outcome.playerId,
+      penalty: outcome.penalty,
+      step: outcome.step,
+      ...(outcome.drinkLevel !== undefined ? { drinkLevel: outcome.drinkLevel } : {}),
+    };
   }
   const oldStart = version < 6 && actor.step === 0 && (raw.phase === 'opening' || raw.phase === 'target');
   const phase = oldStart ? 'roll' : raw.phase;

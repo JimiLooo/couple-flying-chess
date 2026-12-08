@@ -23,10 +23,9 @@ type AuthoredPack = Pick<Theme, "id" | "name" | "desc"> & {
  *
  * 规则：
  * - 每张卡都有明确主角（main）
- * - 任何参与者都可放弃，本回合玩家选择回退或喝一口
+ * - L1～L4 任务可放弃并按等级喝酒，L5 任务不能放弃
  * - 选人方式：自己选 / 系统指定（随机） / 顺位上一位 / 顺位下一位
  * - 尽量控制在1～2人，支持女生与女生互动
- * - 去掉感情表白类内容，聚焦身体接触与刺激
  */
 
 const RAW_TRIO_THEMES: AuthoredPack[] = [
@@ -34,7 +33,7 @@ const RAW_TRIO_THEMES: AuthoredPack[] = [
   {
     id: "trio-sweet",
     name: "轻松热身",
-    desc: "低强度身体接触，建立熟悉感",
+    desc: "低强度身体接触、建立熟悉感",
     level: 1,
     tasks: [
       // ---------- 男生被抽中 ----------
@@ -79,6 +78,11 @@ const RAW_TRIO_THEMES: AuthoredPack[] = [
         text: "{女生1}必须和{男生}石头剪刀布，输的人脱一件衣物。",
         main: "female1",
         target: "male",
+      },
+      {
+        text: "{女生1}必须说出你最想看{男生}对{女生2}做什么，说完后问{男生}愿不愿意现在做。",
+        main: "female1",
+        target: "all",
       },
       {
         text: "{女生1}必须把头埋进{男生}的裤裆深呼吸10秒。",
@@ -140,12 +144,16 @@ const RAW_TRIO_THEMES: AuthoredPack[] = [
         target: "previous",
       },
       {
-        text: "{男生}必须用气声在自己选择的一名女生耳边吹气5次。",
+        text: "{男生}必须指出系统指定的一名女生身上自己最想摸的一个部位，并伸手摸10秒。",
         main: "male",
-        target: "choose",
+        target: "random",
       },
-
       // ---------- 女生被抽中 ----------
+      {
+        text: "{女生1}必须当着两人的面，用最直白的话说出自己现在最想被摸的地方。",
+        main: "female1",
+        target: "all",
+      },
       {
         text: "{女生1}必须让{男生}摸自己的乳头10秒，期间不能躲开。",
         main: "female1",
