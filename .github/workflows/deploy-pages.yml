@@ -53,7 +53,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # Rebuild and publish the Vite output after switching Pages to Actions.
-      - name: Deploy to GitHub Pages
+      - name: Deploy Vite artifact to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
