@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { Task } from '../../types';
+import { mergeTasks, readTask, TASK_FORMAT } from '../../game/tasks';
 
 interface AiImportModalProps {
   isOpen: boolean;
   themeName: string;
+  existing: Task[];
   onClose: () => void;
-  onImport: (tasks: string[], mode: 'append' | 'replace') => void;
+  onImport: (tasks: Task[], mode: 'append' | 'replace') => void;
 }
 
-export function AiImportModal({ isOpen, themeName, onClose, onImport }: AiImportModalProps) {
+export function AiImportModal({ isOpen, themeName, existing, onClose, onImport }: AiImportModalProps) {
   const [mode, setMode] = useState<'append' | 'replace'>('append');
   const [jsonText, setJsonText] = useState('');
   const [error, setError] = useState('');
@@ -32,37 +35,12 @@ export function AiImportModal({ isOpen, themeName, onClose, onImport }: AiImport
     };
   }, [isOpen]);
 
-  const prompt = useMemo(() => {
-    const base = `# Role 
-你是一位深谙亲密关系心理学的“情侣游戏设计师”。你的专长是设计既能升温感情，又具有趣味性和互动性的飞行棋任务卡片。 
-
- # Goal 
- 请根据主题「${themeName}」生成 20 条可执行的飞行棋任务指令。 
- 
- # Content Rules 
- 1. **主题关联**：如果主题有意义，则任务必须深度契合「${themeName}」主题。 
- 2. **行动导向**：指令必须是具体的行动，避免抽象概念。 
- 3. **字数限制**：每条指令必须是中文，长度严格控制在 6 ~ 22 字之不能过长。 
- 4. **语气风格**：轻松、撩人、幽默或温馨，适合情侣互动。 
- 5. **禁忌**：禁止出现编号、Emoji 表情、Markdown 格式、解释性文字。 
- 
- # Output Format 
- 你必须且只能输出纯 JSON 字符串，不要包含 "\`\`\`json" 或 "\`\`\`" 包裹。 
- 格式严格如下： 
- { 
-   "tasks": [ 
-     "任务内容1", 
-     "任务内容2" 
-   ] 
- } 
- 
- # Workflow 
- 1. 分析主题「${themeName}」的核心互动点。 
- 2. 构思 20 条符合规则的创意任务。 
- 3. 检查字数和格式。 
- 4. 输出最终 JSON。`;
-    return base;
-  }, [themeName]);
+  const prompt = useMemo(() => [
+    '为趣味飞行棋主题「' + themeName + '」设计 20 张有具体动作的中文任务卡。',
+    '牌面含 kind（interaction 互动、drink 酒桌、penalty 趣味惩罚）、level（1～5）、participants（1～3）和 text（1～500 字）。',
+    '可用 {当前玩家}，双人或三人可用 {搭档}，三人还可用 {第三人} 或 {男生}、{女生1}、{女生2}。酒桌题可用茶水，难度不增加饮量。',
+    '只输出包含 tasks 数组的 JSON，每张卡都填写以上四个字段。',
+  ].join('\n'), [themeName]);
 
   if (!isOpen) return null;
 
@@ -112,7 +90,7 @@ export function AiImportModal({ isOpen, themeName, onClose, onImport }: AiImport
               value={jsonText}
               onChange={e => setJsonText(e.target.value)}
               className="w-full h-40 p-4 rounded-xl bg-[#2C2C2E] text-white outline-none border border-white/5 focus:border-[#FF375F]/50 transition-colors resize-none"
-              placeholder='例如：{"tasks":["一起拥抱30秒","互相说一句情话"]}'
+              placeholder="粘贴包含 tasks 数组的 JSON"
             />
           </div>
 
@@ -179,19 +157,25 @@ export function AiImportModal({ isOpen, themeName, onClose, onImport }: AiImport
                     return;
                   }
 
-                  const tasks = list
-                    .map(item => {
-                      if (typeof item === 'string') return item.trim();
-                      if (isRecord(item) && typeof item.task === 'string') return item.task.trim();
-                      return '';
-                    })
-                    .filter((t): t is string => t.length > 0);
+                  const tasks: Task[] = [];
+                  for (const [index, item] of list.entries()) {
+                    const task = readTask(item);
+                    if (!task) {
+                      setError('第 ' + (index + 1) + ' 张卡格式有误。' + TASK_FORMAT);
+                      return;
+                    }
+                    tasks.push(task);
+                  }
 
                   if (tasks.length === 0) {
                     setError('没有解析到任何任务卡文本');
                     return;
                   }
 
+                  if (mergeTasks(mode === 'append' ? existing : [], tasks).length > 300) {
+                    setError('一个主题最多保存 300 张卡，请减少任务数量。');
+                    return;
+                  }
                   onImport(tasks, mode);
                   onClose();
                 } catch {

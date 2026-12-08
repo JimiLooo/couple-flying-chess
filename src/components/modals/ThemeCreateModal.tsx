@@ -1,29 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Theme } from '../../types';
 
 interface ThemeCreateModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreate: (input: { name: string; desc: string; audience: Theme['audience'] }) => void;
+  onCreate: (input: { name: string; desc: string }) => void;
 }
-
-const audienceOptions: Array<{ value: Theme['audience']; label: string }> = [
-  { value: 'common', label: '通用' },
-  { value: 'male', label: '仅限男方' },
-  { value: 'female', label: '仅限女方' }
-];
 
 export function ThemeCreateModal({ isOpen, onClose, onCreate }: ThemeCreateModalProps) {
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
-  const [audience, setAudience] = useState<Theme['audience']>('common');
   const [error, setError] = useState<string>('');
 
   useEffect(() => {
     if (!isOpen) return;
     setName('');
     setDesc('');
-    setAudience('common');
     setError('');
   }, [isOpen]);
 
@@ -74,25 +65,6 @@ export function ThemeCreateModal({ isOpen, onClose, onCreate }: ThemeCreateModal
             />
           </div>
 
-          <div className="space-y-2">
-            <div className="text-xs text-gray-400">适用对象</div>
-            <div className="grid grid-cols-3 gap-2">
-              {audienceOptions.map(opt => (
-                <button
-                  key={opt.value}
-                  className={`h-10 rounded-xl text-sm font-semibold ios-btn border ${
-                    audience === opt.value
-                      ? 'bg-white text-black border-white'
-                      : 'bg-[#2C2C2E] text-gray-200 border-white/5'
-                  }`}
-                  onClick={() => setAudience(opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {error && <div className="text-sm text-[#FF453A]">{error}</div>}
 
           <div className="flex gap-3 pt-2">
@@ -110,7 +82,7 @@ export function ThemeCreateModal({ isOpen, onClose, onCreate }: ThemeCreateModal
                   setError('请输入主题名称');
                   return;
                 }
-                onCreate({ name: name.trim(), desc: desc.trim(), audience });
+                onCreate({ name: name.trim(), desc: desc.trim() });
               }}
             >
               创建并编辑

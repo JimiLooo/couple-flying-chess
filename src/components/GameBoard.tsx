@@ -1,102 +1,94 @@
-import { TileType, PathCoord, Player } from '../types';
-import { Sparkles, Bomb, Trophy, User, UserRound } from 'lucide-react';
+import { useState } from 'react';
+import { CircleDashed, Drama, Flag, MessagesSquare, Trophy, Wine, type LucideIcon } from 'lucide-react';
+import type { TileType } from '../types';
+import type { GameState } from '../game/engine';
+import { LEVELS, TILE_NAMES } from '../game/rules';
+import { generateSpiralPath } from '../utils/gameLogic';
+import { Avatar } from './ProfileForm';
 
-interface GameBoardProps {
-  boardMap: TileType[];
-  pathCoords: PathCoord[];
-  players: Player[];
-  currentTurn: number;
-}
-
-export function GameBoard({ boardMap, pathCoords, players, currentTurn }: GameBoardProps) {
-  const coordToIndex: Record<string, number> = {};
-  pathCoords.forEach((coord, idx) => {
-    coordToIndex[`${coord.r},${coord.c}`] = idx;
-  });
-
-  const renderTile = (r: number, c: number) => {
-    const idx = coordToIndex[`${r},${c}`];
-    const type = boardMap[idx];
-    const isStart = idx === 0;
-    const isEnd = idx === 48;
-
-    let className = 'relative w-full h-full rounded-xl flex items-center justify-center transition-colors duration-300';
-
-    if (isStart) {
-      className += ' bg-white/10 border border-white/20';
-    } else if (isEnd) {
-      className += ' bg-white shadow-lg shadow-white/20';
-    } else if (type === 'lucky') {
-      className += ' bg-[#FF375F]/20';
-    } else if (type === 'trap') {
-      className += ' bg-[#BF5AF2]/20';
-    } else {
-      className += ' bg-[#2C2C2E]';
-    }
-
-    return (
-      <div key={`${r}-${c}`} className={className}>
-        {isStart && <span className="text-[8px] font-bold text-gray-400">START</span>}
-        {isEnd && <Trophy className="text-[#FFD700]" size={18} />}
-        {!isStart && !isEnd && type === 'lucky' && (
-          <Sparkles className="text-[#FF375F]" size={14} fill="currentColor" />
-        )}
-        {!isStart && !isEnd && type === 'trap' && (
-          <Bomb className="text-[#BF5AF2]" size={14} />
-        )}
-      </div>
-    );
+const tileIcons: Record<TileType, LucideIcon> = {
+  start: Flag, interaction: MessagesSquare, penalty: Drama, drink: Wine, blank: CircleDashed, finish: Trophy,
+};
+const legendKinds = ['interaction', 'penalty', 'drink', 'blank'] as const;
+const coordinates = generateSpiralPath();
+const cells = Array.from({ length: 49 }, (_, i) =>
+  coordinates.findIndex((p) => p.r === Math.floor(i / 7) && p.c === i % 7)
+);
+export function GameBoard({
+  board,
+  players: pieces,
+  turnId,
+  animated,
+}: Pick<GameState, 'board' | 'players' | 'turnId'> & {
+  animated: { id: string; step: number } | null;
+}) {
+  const [shown, setShown] = useState<number | null>(null);
+  const occupants = (index: number) =>
+    pieces.filter((p) => (animated?.id === p.id ? animated.step : p.step) === index);
+  const tileLabel = (index: number) => {
+    const tile = board[index];
+    if (tile.kind === 'start') return '第 0 格，起点，直接掷骰';
+    const endpoint = index === 48 ? '终点挑战，' : '';
+    if (tile.kind === 'blank') return `第 ${index} 格，空白格，直接换下一位`;
+    if (tile.kind === 'drink') return `第 ${index} 格，喝酒格`;
+    return `第 ${index} 格，${endpoint}${TILE_NAMES[tile.kind]}，L${tile.level}`;
   };
-
   return (
-    <div className="w-full max-w-[360px] aspect-square relative">
-      <div className="absolute inset-0 grid grid-cols-7 gap-1.5">
-        {Array.from({ length: 7 }).map((_, r) =>
-          Array.from({ length: 7 }).map((_, c) => renderTile(r, c))
-        )}
-      </div>
-
-      <div className="absolute inset-0 pointer-events-none">
-        {players.map((player) => {
-          const coord = pathCoords[player.step];
-          const playersOnSameTile = players.filter(p => p.step === player.step);
-          const isOverlapping = playersOnSameTile.length > 1;
-          const indexOnTile = playersOnSameTile.findIndex(p => p.id === player.id);
-          
-          let translate = 'translate(0, 0)';
-          if (isOverlapping) {
-            translate = indexOnTile === 0 ? 'translate(-4px, -4px)' : 'translate(4px, 4px)';
-          }
-
-          const isActive = player.id === currentTurn;
-          const isMale = player.id === 0;
-          
+    <div className="board-area">
+      <div className="board-grid" aria-label="49 格螺旋棋盘">
+        {cells.map((index) => {
+          const players = occupants(index);
+          const tile = board[index];
+          const kind = index === 48 ? 'finish' : tile.kind;
+          const level = tile.kind === 'interaction' || tile.kind === 'penalty' ? tile.level : undefined;
+          const Icon = tileIcons[kind];
           return (
-             <div
-              key={player.id}
-              className="absolute w-[14.28%] h-[14.28%] flex items-center justify-center transition-all duration-500 ease-in-out z-20"
-              style={{
-                top: `${(coord.r / 7) * 100}%`,
-                left: `${(coord.c / 7) * 100}%`,
-              }}
+            <button
+              type="button"
+              key={index}
+              className={`tile ${kind} ${players.length ? 'occupied' : ''} ${players.some((p) => p.id === turnId) ? 'turn-tile' : ''}`}
+              data-level={level}
+              aria-label={[tileLabel(index), ...players.map((p) => p.name)].join('，')}
+              aria-pressed={shown === index}
+              onClick={() => setShown(shown === index ? null : index)}
             >
-              <div 
-                className={`relative flex items-center justify-center w-8 h-8 rounded-full shadow-lg transition-transform duration-300 ${isActive ? 'avatar-pulse scale-110' : ''}`}
-                style={{ 
-                  backgroundColor: player.color,
-                  transform: translate,
-                  border: '2px solid white'
-                }}
-              >
-                {isMale ? (
-                  <User className="text-white w-5 h-5" />
-                ) : (
-                  <UserRound className="text-white w-5 h-5" />
-                )}
-              </div>
-            </div>
+              <small>{index === 0 ? '起点' : index === 48 ? '终点' : index}</small>
+              {level && <b className="tile-level">L{level}</b>}
+              <Icon className="tile-kind-icon" aria-hidden="true" />
+              {players.length > 0 && (
+                <span className="pieces" aria-hidden="true">
+                  {players.map((p) => (
+                    <Avatar key={p.id} value={p.avatar} color={p.color} size={players.length > 1 ? 17 : 23} />
+                  ))}
+                </span>
+              )}
+            </button>
           );
         })}
+      </div>
+      {shown !== null && (
+        <div className="tile-detail">
+          <span>
+            {tileLabel(shown)}
+            {occupants(shown)
+              .map((p) => ` · ${p.name}`)
+              .join('')}
+          </span>
+          <button onClick={() => setShown(null)}>收起</button>
+        </div>
+      )}
+      <div className="board-legend">
+        <div className="legend-row" role="group" aria-label="格子等级">
+          {LEVELS.filter(level => board.some(t => (t.kind === 'interaction' || t.kind === 'penalty') && t.level === level)).map(level => (
+            <span key={level} data-level={level}><i aria-hidden="true" />L{level}</span>
+          ))}
+        </div>
+        <div className="legend-row" role="group" aria-label="格子类型">
+          {legendKinds.filter(kind => board.some(t => t.kind === kind)).map(kind => {
+            const Icon = tileIcons[kind];
+            return <span key={kind} data-tile-kind={kind}><Icon aria-hidden="true" />{TILE_NAMES[kind]}</span>;
+          })}
+        </div>
       </div>
     </div>
   );
