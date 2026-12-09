@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import { type GameState, type GameAction } from '../../game/engine';
+import { retreatStep, type GameState, type GameAction } from '../../game/engine';
 import type { Seat } from '../../hooks/useRoom';
 import { Avatar } from '../ProfileForm';
 import { GameBoard } from '../GameBoard';
 import { Dice } from '../Dice';
-import { forfeitDrinkLabel } from '../../game/rules';
 import { seatName } from '../../game/tasks';
-import { ForfeitChoices, TaskPanel } from '../TaskPanel';
+import { TaskPanel } from '../TaskPanel';
 import { Rulebook } from '../GameRules';
 import { WinModal } from '../modals/WinModal';
 
@@ -23,7 +22,8 @@ interface Props {
   onRestart: () => void;
 }
 function useMovement(move: GameState['lastMove']) {
-  const sequence = move?.turnNumber;
+  // The takeoff and the follow-up roll share a turn number, so the key needs the move itself.
+  const sequence = move ? `${move.turnNumber}:${move.from}:${move.roll}:${move.path.length}` : null;
   const previous = useRef(sequence);
   const [display, setDisplay] = useState<{ id: string; step: number } | null>(null);
   useEffect(() => {
@@ -62,12 +62,16 @@ export function GameView({
   onRestart,
 }: Props) {
   const actor = game.players.find((p) => p.id === game.turnId)!;
+  const canStart = game.phase === 'roll' && actor.step === 0 && actor.startReady === true;
+  const failedStart = game.lastMove?.start === true && actor.step === 0;
+  const missedStart = game.phase === 'drink' && failedStart;
+  const missedStartEmpty = game.phase === 'empty' && failedStart;
   const outcome = game.lastForfeit;
   const settledBy = outcome && game.players.find((p) => p.id === outcome.playerId);
-  const drinkLabel = game.rules.drink ? forfeitDrinkLabel(outcome?.drinkLevel ?? 1) : '喝水';
-  const result = outcome && settledBy && `${seatName(settledBy, game.players)}${outcome.penalty === 'retreat' ? '已回退到' : `选择${drinkLabel}，留在`}第 ${outcome.step} 格。`;
+  const stepLabel = (step: number) => (step === 0 ? '起点' : `第 ${step} 格`);
+  const result = outcome && settledBy && `${seatName(settledBy, game.players)}${outcome.penalty === 'retreat' ? `已回退到${stepLabel(outcome.step)}` : `放弃，留在${stepLabel(outcome.step)}`}。`;
   const move = game.lastMove;
-  const landedOnBlank = move && game.board[move.path[move.path.length - 1]].kind === 'blank';
+  const landedOnBlank = move && move.path.length > 0 && game.board[move.path[move.path.length - 1]].kind === 'blank';
   const actorIndex = game.players.indexOf(actor);
   const next = game.players[(actorIndex + 1) % game.players.length];
   const statusLabel = (id: string) => {
@@ -125,47 +129,69 @@ export function GameView({
       <div className="play-panel">
         <div className="roll-row">
           <div className="die-wrap" aria-hidden="true">
-            <Dice isRolling={!!animated} result={game.lastMove?.roll ?? 1} />
+            <Dice isRolling={!!animated} result={game.lastMove?.roll || 1} />
           </div>
           <div className="roll-info">
             <b data-testid="roll-number" data-sequence={game.lastMove?.turnNumber ?? 0}>
               {game.lastMove
-                ? `${game.players.find((p) => p.id === game.lastMove?.playerId)?.name} 掷出 ${game.lastMove.roll} 点`
+                ? `${game.players.find((p) => p.id === game.lastMove?.playerId)?.name} ${
+                    game.lastMove.roll === 0 ? '出发' : `掷出 ${game.lastMove.roll} 点`
+                  }`
                 : '等待第一掷'}
             </b>
             <span>
               {animated
                 ? '棋子移动中…'
                 : game.phase === 'roll'
-                  ? mine(actor.id)
-                    ? '轮到你掷骰'
-                    : '等待' + actor.name + '掷骰'
+                  ? canStart
+                    ? '准备出发，点「出发」上棋'
+                    : mine(actor.id)
+                      ? '轮到你掷骰'
+                      : '等待' + actor.name + '掷骰'
                   : game.phase === 'won' || game.phase === 'finish'
                     ? '已到达终点'
                     : '处理落点任务'}
             </span>
           </div>
-          <button
+            <button
             className="primary"
-            aria-label="掷骰子"
-            disabled={blocked || !mine(actor.id) || game.phase !== 'roll'}
-            onClick={() => onPlay({ type: 'roll' })}
+              aria-label={canStart ? '出发' : '掷骰子'}
+              disabled={blocked || !mine(actor.id) || game.phase !== 'roll'}
+              onClick={() => onPlay(canStart ? { type: 'start' } : { type: 'roll' })}
           >
-            掷骰子
+              {canStart ? '出发' : '掷骰子'}
           </button>
         </div>
         {!animated && !game.lastMove && game.turnNumber === 1 && (
           <p className="hint" role="status">初始饮酒提示：一杯酒四口。</p>
         )}
         {!animated && landedOnBlank && <p className="hint" role="status">落在空白格，轮到{actor.name}掷骰。</p>}
+        {!animated && failedStart && (game.phase === 'task' || game.phase === 'target') && (
+          <p className="hint" role="status">没摇到 6，先处理这张 L1 任务。</p>
+        )}
+        {!animated && game.phase === 'roll' && game.lastMove?.start && game.lastMove.roll === 0 &&
+          game.lastMove.turnNumber === game.turnNumber && actor.airborne && (
+          <p className="hint" role="status">已起飞，本回合再掷一次。</p>
+        )}
         {!winner && result && <p className="hint" role="status">{result}</p>}
         {!animated && (game.phase === 'drink' || game.phase === 'empty') && (
           <section className="decision task-panel" aria-live="polite" data-testid="landing-rule">
-            <h2>{game.phase === 'drink' ? '喝酒格' : '本格及更高等级的题已抽完'}</h2>
-            {game.phase === 'drink' && <p className="card-text">喝半杯酒，不能拒绝。</p>}
+            <h2>
+              {game.phase === 'drink'
+                ? missedStart ? '起步失败' : '喝酒格'
+                : missedStartEmpty ? 'L1 题已抽完' : '本格及更高等级的题已抽完'}
+            </h2>
+            {game.phase === 'drink' && (
+              <p className="card-text">
+                {missedStart ? '没摇到 6，抽一张 L1 任务。' : '喝半杯酒，不能拒绝。'}
+              </p>
+            )}
+            {missedStartEmpty && (
+              <p className="card-text">题包里能抽的题都已用过，直接换下一位。</p>
+            )}
             {mine(actor.id) ? <div className="row-actions">
               <button className="primary" disabled={blocked} onClick={() => onPlay({ type: 'respond', accept: true })}>
-                {game.phase === 'drink' ? '喝半杯酒' : actor.step === 48 ? '结算终点' : '下一位'}
+                {game.phase === 'drink' ? (missedStart ? '确定' : '喝半杯酒') : actor.step === 48 ? '结算终点' : '下一位'}
               </button>
             </div> : <small>等待{seatName(actor, game.players)}结算。</small>}
           </section>
@@ -197,10 +223,23 @@ export function GameView({
               })}
             </div>
             {game.targetLevel === 5 && <small>L5 任务不能拒绝，必须完成。</small>}
-            {mine(actor.id) && game.targetLevel !== 5 && <details key={`${game.turnNumber}-${game.targetText ?? ''}`} className="decline-picker">
-              <summary>放弃任务</summary>
-              <ForfeitChoices game={game} blocked={blocked} onPlay={onPlay} />
-            </details>}
+            {mine(actor.id) && game.targetLevel !== 5 && (
+              <div className="row-actions">
+                {actor.step > 0 && (
+                  <button className="secondary" disabled={blocked} onClick={() => onPlay({ type: 'forfeit', penalty: 'retreat' })}>
+                    {retreatStep(game) === 0 ? '回到起点' : `回退到第 ${retreatStep(game)} 格`}
+                  </button>
+                )}
+                <button className="secondary" disabled={blocked} onClick={() => onPlay({ type: 'forfeit', penalty: 'drink' })}>
+                  放弃
+                </button>
+                {actor.step === 0 && (
+                  <button className="secondary" disabled={blocked} onClick={() => onPlay({ type: 'ready' })}>
+                    出发
+                  </button>
+                )}
+              </div>
+            )}
           </section>
         )}
         {!animated && (game.phase === 'task' || game.phase === 'finish') && (

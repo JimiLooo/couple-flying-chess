@@ -16,7 +16,7 @@ export function ForfeitChoices({ game, blocked, onPlay }: Controls) {
   return <>
     <div className="row-actions">
       <button className="secondary" disabled={blocked} onClick={() => onPlay({ type: 'forfeit', penalty: 'retreat' })}>
-        回退到第 {back} 格
+        {back === 0 ? '回退到起点' : `回退到第 ${back} 格`}
       </button>
       <button className="secondary" disabled={blocked} onClick={() => onPlay({ type: 'forfeit', penalty: 'drink' })}>
         {drinkLabel} · {actor.step === 48 ? '留在终点' : '留在本格'}
@@ -43,7 +43,6 @@ export function TaskPanel({
   const tile = game.board[actor.step];
   const members = card.participantIds.map((id) => game.players.find((p) => p.id === id)!);
   const actorHere = !self || self === actor.id;
-  const participantHere = !self || card.participantIds.includes(self);
   const finish = game.phase === 'finish';
   const memberNames = members.map((p) => seatName(p, game.players)).join('、');
   const partners = members.slice(1).map((p) => seatName(p, game.players)).join('、');
@@ -82,13 +81,31 @@ export function TaskPanel({
             {finish ? '完成终点挑战' : '完成任务'}
           </button>
         )}
-        {participantHere && card.level < 5 && (
+        {actorHere && !finish && card.level < 5 && actor.step > 0 && (
           <button
             className="secondary"
             disabled={blocked}
-            onClick={() => onPlay({ type: 'respond', accept: false })}
+            onClick={() => onPlay({ type: 'forfeit', penalty: 'retreat' })}
           >
-            {finish ? '放弃终点挑战' : '放弃任务'}
+            {retreatStep(game) === 0 ? '回到起点' : `回退到第 ${retreatStep(game)} 格`}
+          </button>
+        )}
+        {actorHere && !finish && card.level < 5 && (
+          <button
+            className="secondary"
+            disabled={blocked}
+            onClick={() => onPlay({ type: 'forfeit', penalty: 'drink' })}
+          >
+            放弃
+          </button>
+        )}
+        {actorHere && actor.step === 0 && (
+          <button
+            className="secondary"
+            disabled={blocked}
+            onClick={() => onPlay({ type: 'ready' })}
+          >
+            出发
           </button>
         )}
       </div>

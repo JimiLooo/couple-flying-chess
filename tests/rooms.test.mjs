@@ -112,6 +112,30 @@ async function start(f, n) {
   assert.equal(room.game.pending, null);
   return { peers, host, room };
 }
+async function leaveStart(peers, room, targetId = room.game.turnId) {
+  const byId = new Map(peers.map((peer) => [peer.session.id, peer]));
+  let current = room;
+  for (let i = 0; i < 40; i++) {
+    if (current.game.players.find((player) => player.id === targetId)?.step > 0) return current;
+    if (current.game.phase !== 'roll') {
+      const actor = byId.get(current.game.turnId);
+      const action = current.game.phase === 'target'
+        ? { type: 'target', id: current.game.candidates[0] }
+        : { type: 'respond', accept: true };
+      current = await apply(actor, current, 'play', { action });
+      continue;
+    }
+    const actor = current.game.players.find((player) => player.id === current.game.turnId);
+    const peer = byId.get(actor.id);
+    const action = actor.startReady
+      ? { type: 'start' }
+      : (actor.startMisses ?? 0) >= 1 ? { type: 'ready' } : roll;
+    current = await apply(peer, current, 'play', { action });
+    if (current.game.phase === 'drink')
+      current = await apply(peer, current, 'play', { action: { type: 'respond', accept: true } });
+  }
+  throw new Error(`player ${targetId} did not leave start`);
+}
 async function disconnect(peer, observer, room) {
   peer.ws.close();
   return observer.state(
@@ -263,26 +287,29 @@ test('only the host can start with three online seats, and profiles lock during 
 });
 
 test('version conflicts, request retries, and action permissions use the socket seat', async (t) => {
-  const f = await fixture(t, { random: () => 0 }); // First roll draws a choose-your-partner card.
+  const f = await fixture(t, { random: () => 0.45 }); // Takeoff extra rolls land on step 3, a choose-your-partner card.
   const {
     peers: [a, b, c],
     room,
   } = await start(f, 3);
-  await refuse(b, command(room, 'play', { actorId: a.session.id, action: roll }), room);
-  await refuse(a, command(room, 'play', { action: roll, version: room.version - 1 }), room);
-  await refuse(a, command(room, 'again'), room);
-  const move = command(room, 'play', {
-    action: { ...roll, roll: 6 },
+  const pick = await leaveStart([a, b, c], room, a.session.id);
+  await refuse(b, command(pick, 'play', { actorId: a.session.id, action: roll }), pick);
+  await refuse(a, command(pick, 'play', { action: roll, version: pick.version - 1 }), pick);
+  await refuse(a, command(pick, 'again'), pick);
+  const move = command(pick, 'play', {
+    action: { type: 'target', id: c.session.id },
     game: { winnerId: a.session.id },
   });
   a.send(move);
-  const pick = await a.state((r) => r.version > room.version);
-  assert.equal(pick.game.lastMove.roll, 1);
-  assert.equal(pick.game.phase, 'target');
+  const picked = await a.state((r) => r.version > pick.version);
+  assert.equal(picked.game.lastMove.from, 0); // the takeoff extra roll moved the piece
+  assert.equal(picked.game.lastMove.roll, 3);
+  assert.equal(picked.game.phase, 'task');
+  assert.equal(picked.game.winnerId, null); // the injected game field is ignored
   a.send(move);
-  assert.deepEqual(await a.state(), pick);
-  await refuse(b, command(pick, 'play', { action: { type: 'target', id: b.session.id } }), pick);
-  const task = await apply(a, pick, 'play', { action: { type: 'target', id: c.session.id } });
+  assert.deepEqual(await a.state(), picked);
+  await refuse(b, command(picked, 'play', { action: { type: 'target', id: b.session.id } }), picked);
+  const task = picked;
   assert.equal(task.game.pending.deckName, PLAYABLE_THEMES[0].name);
   assert.deepEqual(task.game.pending.participantIds, [a.session.id, c.session.id]);
   for (const peer of [a, b, c]) assert.ok(!JSON.stringify(task).includes(peer.session.token));
@@ -295,7 +322,7 @@ test('version conflicts, request retries, and action permissions use the socket 
   const next = await apply(a, declined, 'play', { action: { type: 'forfeit', penalty: 'retreat' } });
   assert.equal(next.game.players.find((p) => p.id === a.session.id).step, 0);
   assert.equal(next.game.turnId, b.session.id);
-  assert.equal(next.game.turnNumber, 2);
+  assert.equal(next.game.turnNumber, pick.game.turnNumber + 1);
 });
 
 test('a missing seat freezes the original turn until it reconnects, even after lobby grace', async (t) => {
@@ -316,12 +343,12 @@ test('a missing seat freezes the original turn until it reconnects, even after l
 });
 
 test('disconnecting a bystander freezes both the target picker and the dealt card', async (t) => {
-  const f = await fixture(t, { random: () => 0 }); // First roll draws a choose-your-partner card.
+  const f = await fixture(t, { random: () => 0.45 }); // Takeoff extra rolls land on step 3, a choose-your-partner card.
   const {
     peers: [a, b, c],
     room,
   } = await start(f, 3);
-  const pick = await apply(a, room, 'play', { action: roll });
+  const pick = await leaveStart([a, b, c], room, a.session.id);
   const pausedPick = await disconnect(c, a, pick);
   const target = { type: 'target', id: b.session.id };
   await refuse(a, command(pausedPick, 'play', { action: target }), pausedPick);
@@ -334,7 +361,7 @@ test('disconnecting a bystander freezes both the target picker and the dealt car
   await refuse(b, command(paused, 'play', { action: response }), paused);
   const back = await enter(f, { type: 'resume', ...c.session });
   assert.deepEqual(task.game, back.room.game);
-  assert.equal((await apply(a, back.room, 'play', { action: response })).game.turnNumber, 2);
+  assert.equal((await apply(a, back.room, 'play', { action: response })).game.turnNumber, task.game.turnNumber + 1);
 });
 
 test('refresh replaces the old socket, explicit leave ends the round and a replacement can join', async (t) => {
@@ -405,19 +432,24 @@ test('expired lobby seats release their positions and a remaining host can start
 });
 
 test('rematch requires all three original seats online and starts from zero', async (t) => {
-  const f = await fixture(t, { random: () => 0.9 });
+  let randomValue = 0.9;
+  const f = await fixture(t, { random: () => randomValue });
   const { peers, host, room: initial } = await start(f, 3);
   let room = initial;
-  for (let i = 0; i < 100 && room.game.phase !== 'won'; i++) {
+  for (let i = 0; i < 300 && room.game.phase !== 'won'; i++) {
     const { phase, turnId, candidates } = room.game;
     const actor = peers.find((p) => p.session.id === turnId);
+    const piece = room.game.players.find((p) => p.id === turnId);
     const action =
       phase === 'task' || phase === 'finish'
         ? room.game.pending.level === 5 ? { type: 'respond', accept: true } : { type: 'forfeit', penalty: 'drink' }
         : phase === 'drink' || phase === 'empty' ? { type: 'respond', accept: true }
         : phase === 'target'
           ? { type: 'target', id: candidates[0] }
-          : roll;
+          : piece.step === 0 && piece.startReady
+            ? { type: 'start' }
+            : roll;
+    randomValue = action.type === 'roll' && piece.step >= 47 ? 0 : 0.9;
     room = await apply(actor, room, 'play', { action });
   }
   assert.equal(room.game.phase, 'won');
@@ -577,7 +609,7 @@ test('three code-only seats share one resolved default card and retain it on res
     ['male', 'female', 'female']
   );
   assert.equal(room.game.phase, 'roll');
-  room = await apply(host, room, 'play', { action: roll });
+  room = await leaveStart(peers, room, host.session.id);
   if (room.game.phase === 'target')
     room = await apply(host, room, 'play', {
       action: { type: 'target', id: room.game.candidates[0] },
@@ -601,22 +633,35 @@ test('the room shares the host deck and its spent questions across seats and a r
   const tasks = [1, 2, 4].map((level) => ({ kind: 'interaction', participants: 1, level, text: '房主自选 ' + level }));
   const deck = { id: PLAYABLE_THEMES[0].id, name: '本局题库', tasks };
   let room = await apply(host, lobbyState, 'start', { deck });
-  for (const [i, task] of tasks.entries()) {
-    if (i === 1) {
-      const offline = await disconnect(peers[i], host, room);
-      const returned = await enter(f, { type: 'resume', ...peers[i].session });
-      assert.deepEqual(returned.room.game, offline.game);
-      peers[i] = returned.peer;
-      room = returned.room;
-    }
-    room = await apply(peers[i], room, 'play', { action: roll });
-    assert.equal(room.game.pending.text, task.text);
-    assert.equal(room.game.pending.level, task.level);
+  // Every start roll misses (random 0), so each seat's penalty card comes from the host deck.
+  const missAndDraw = async (expected) => {
+    const peer = peers.find((p) => p.session.id === room.game.turnId);
+    room = await apply(peer, room, 'play', { action: { type: 'roll' } });
+    assert.equal(room.game.phase, 'task');
+    assert.equal(room.game.pending.text, expected.text);
+    assert.equal(room.game.pending.level, expected.level);
     assert.equal(room.game.pending.deckName, deck.name);
     assert.equal('drawnTexts' in room.game, false);
-    room = await apply(peers[i], room, 'play', { action: { type: 'forfeit', penalty: 'retreat' } });
-  }
-  room = await apply(host, room, 'play', { action: roll });
+    return peer;
+  };
+  assert.equal(room.game.turnId, peers[0].session.id);
+  let peer = await missAndDraw(tasks[0]);
+  // Reconnect: the pending card and the turn come back unchanged.
+  const offline = await disconnect(peer, peers[1], room);
+  const returned = await enter(f, { type: 'resume', ...peer.session });
+  assert.deepEqual(returned.room.game, offline.game);
+  peers[0] = returned.peer;
+  room = returned.room;
+  room = await apply(peers[0], room, 'play', { action: { type: 'respond', accept: true } });
+
+  // The spent L1 card never returns: the next miss climbs to L2, then L4.
+  peer = await missAndDraw(tasks[1]);
+  room = await apply(peer, room, 'play', { action: { type: 'respond', accept: true } });
+  peer = await missAndDraw(tasks[2]);
+  room = await apply(peer, room, 'play', { action: { type: 'respond', accept: true } });
+
+  // Everything is spent: the first departure finds no card left.
+  room = await leaveStart(peers, room);
   assert.equal(room.game.phase, 'empty');
   assert.equal(room.game.pending, null);
 });

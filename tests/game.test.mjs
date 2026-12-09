@@ -22,11 +22,20 @@ const roll = { type: 'roll' };
 const skip = { type: 'forfeit', penalty: 'drink' };
 const decline = { type: 'respond', accept: false };
 const done = { type: 'respond', accept: true };
-const act = (g, action, id = g.turnId, d = deck) => advance(g, id, action, d, () => 0);
+const act = (g, action, id = g.turnId, d = deck, random = () => 0) => {
+  const actor = g.players.find((p) => p.id === id);
+  const actual = action.type === 'roll' && actor?.step === 0 &&
+    actor.startReady ? { type: 'start' } : action;
+  return advance(g, id, actual, d, random);
+};
 const open = (entries = seats, rules, d = deck) => createGame(entries, d, () => 0, rules);
 const at = (step, entries = seats, rules, d = deck) => {
   const g = open(entries, rules, d);
-  g.players[0].step = step - 1;
+  g.players[0] = {
+    ...g.players[0],
+    step: step - 1,
+    ...(step === 1 ? { startReady: true } : {}),
+  };
   return g;
 };
 
@@ -46,7 +55,131 @@ test('three distinct seats, random first player, direct first roll, cyclic turns
   assert.throws(() => act(g, skip, '0'));
   assert.throws(() => act(g, skip));
   assert.equal(g.turnNumber, 1);
-  assert.equal(act(act(g, roll), done).turnId, '0');
+  const missed = act(g, roll, '2', deck, () => 0.5); // rolls 4 → L1 card, the turn stays with '2'
+  assert.equal(missed.phase, 'task');
+  assert.equal(missed.turnId, '2');
+  assert.equal(act(missed, done, '2', deck).turnId, '0');
+});
+
+test('a missed start deals the L1 card directly and never readies the piece', () => {
+  const rules = { drink: true, maxLevel: 5 };
+  let game = { ...open(seats, rules), turnId: '0' };
+  assert.throws(() => advance(game, '0', { type: 'start' }, deck), /需要先摇到 6 或直接出发/);
+  assert.throws(() => advance(game, '0', { type: 'ready' }, deck), /当前不能直接出发/);
+
+  game = act(game, roll, '0', deck); // random () => 0 rolls a 1 → straight to the L1 card
+  assert.equal(game.phase, 'task');
+  assert.equal(game.players[0].step, 0);
+  assert.equal(game.players[0].startReady, undefined);
+  assert.equal(game.players[0].startMisses, 1);
+  assert.deepEqual(game.lastMove.path, []);
+  assert.equal(game.pending.text, 'A');
+  assert.equal(game.pending.level, 1);
+  assert.deepEqual(game.drawnTexts, ['A']);
+
+  game = act(game, done, '0', deck);
+  assert.equal(game.phase, 'roll');
+  assert.notEqual(game.turnId, '0');
+  assert.equal(game.players[0].startReady, undefined, 'completing the card does not leave start');
+
+  game = { ...game, turnId: '0' };
+  assert.throws(() => advance(game, '0', { type: 'start' }, deck), /需要先摇到 6 或直接出发/);
+});
+
+test('the start card itself offers a direct departure that takes off at once', () => {
+  const rules = { drink: false, maxLevel: 5 };
+  let game = { ...open(seats, rules), turnId: '0' };
+  game = act(game, roll, '0', deck); // miss → L1 card appears at once
+  assert.equal(game.phase, 'task');
+  assert.equal(game.pending.text, 'A');
+  const skipped = act(game, { type: 'ready' }, '0', deck);
+  assert.equal(skipped.pending, null);
+  // Takeoff stays on the start square; the extra roll is what moves the piece.
+  assert.equal(skipped.players[0].step, 0);
+  assert.equal(skipped.players[0].airborne, true);
+  assert.equal(skipped.turnId, '0');
+  assert.equal(skipped.phase, 'roll');
+  assert.deepEqual(skipped.lastMove.path, []);
+  const moved = act(skipped, roll, '0', deck); // 再掷一次：roll 1
+  assert.equal(moved.lastMove.from, 0);
+  assert.equal(moved.players[0].step, 1);
+});
+
+test('direct departure from the roll screen needs a prior miss and takes off', () => {
+  const rules = { drink: false, maxLevel: 5 };
+  let game = { ...open(seats, rules), turnId: '0' };
+  assert.throws(() => advance(game, '0', { type: 'ready' }, deck), /当前不能直接出发/);
+  game = { ...game, players: game.players.map((p) => p.id === '0' ? { ...p, startMisses: 1 } : p) };
+  game = act(game, { type: 'ready' }, '0', deck);
+  assert.equal(game.players[0].step, 0);
+  assert.equal(game.players[0].airborne, true);
+  assert.equal(game.turnId, '0');
+});
+
+test('a six takes the piece off at once and the same turn rolls again', () => {
+  const rules = { drink: false, maxLevel: 5 };
+  let game = { ...open(seats, rules), turnId: '0' };
+  game = act(game, roll, '0', deck, () => 0.99); // six → immediate takeoff
+  assert.equal(game.turnId, '0');
+  assert.equal(game.phase, 'roll');
+  assert.equal(game.players[0].step, 0);
+  assert.equal(game.players[0].airborne, true);
+  assert.equal(game.players[0].startReady, undefined);
+  assert.deepEqual(game.lastMove.path, []);
+  assert.equal(game.lastMove.roll, 0);
+
+  const moved = act(game, roll, '0', deck); // 再掷一次：roll 1，从起点格走一格
+  assert.equal(moved.lastMove.from, 0);
+  assert.equal(moved.lastMove.roll, 1);
+  assert.equal(moved.players[0].step, 1);
+  assert.equal(moved.players[0].airborne, undefined);
+});
+
+test('the start-failure card joins the shared draw history and never repeats', () => {
+  const rules = { drink: true, maxLevel: 5 };
+  const d = pack(make('起步卡'), make('第二卡'), make('第三卡'));
+  let game = { ...open(seats, rules, d), turnId: '0' };
+  game = act(game, roll, '0', d); // miss → the L1 card appears directly
+  assert.equal(game.pending?.text, '起步卡');
+  assert.deepEqual(game.drawnTexts, ['起步卡']);
+  game = act(game, done, '0', d); // complete the card, turn passes
+  assert.equal(game.phase, 'roll');
+  assert.equal(game.pending, null);
+  assert.deepEqual(game.drawnTexts, ['起步卡']);
+
+  // Each later miss climbs past the spent card: 起步卡 never comes back.
+  assert.equal(game.turnId, '1');
+  game = act(game, roll, '1', d);
+  assert.equal(game.pending?.text, '第二卡');
+  game = act(game, done, '1', d);
+  assert.equal(game.turnId, '2');
+  game = act(game, roll, '2', d);
+  assert.equal(game.pending?.text, '第三卡');
+  assert.deepEqual(game.drawnTexts, ['起步卡', '第二卡', '第三卡']);
+  game = act(game, done, '2', d);
+
+  // All cards are spent; a direct departure from the card no longer draws anything.
+  game = { ...game, turnId: '0' };
+  game = act(game, { type: 'ready' }, '0', d); // '0' missed before → takeoff at once
+  assert.equal(game.players[0].step, 0);
+  assert.equal(game.players[0].airborne, true);
+  assert.equal(game.turnId, '0');
+  assert.equal(game.phase, 'roll');
+});
+
+test('a six on a later attempt takes off at once and clears the miss count', () => {
+  const rules = { drink: false, maxLevel: 5 };
+  let game = { ...open(seats, rules), turnId: '0' };
+  game = act(game, roll, '0', deck); // miss → L1 card, startMisses 1
+  assert.equal(game.players[0].startMisses, 1);
+  game = act(game, done, '0', deck); // wait one round
+  game = { ...game, turnId: '0' };
+  game = act(game, roll, '0', deck, () => 0.99); // six → takeoff, roll again
+  assert.equal(game.players[0].step, 0);
+  assert.equal(game.players[0].airborne, true);
+  assert.equal(game.players[0].startMisses, undefined);
+  assert.equal(game.turnId, '0');
+  assert.equal(game.phase, 'roll');
 });
 
 test('disabling drinks and capping levels keeps all positions playable', () => {
@@ -91,7 +224,13 @@ test('a drawn text is spent across seats, kinds and levels, including declined c
   let game = open(seats, undefined, source);
   const seen = [];
   for (const level of [1, 2, 4]) {
-    game = act({ ...game, players: game.players.map(p => ({ ...p, step: 0 })) }, roll, game.turnId, source);
+    const turnId = game.turnId;
+    game = act({
+      ...game,
+      players: game.players.map(p => p.id === turnId
+        ? { ...p, step: 0, startReady: true, startMisses: undefined }
+        : p),
+    }, roll, turnId, source);
     assert.equal(game.selection.task.level, level);
     seen.push(game.selection.task.text);
     game = act(act(game, decline, game.turnId, source), { type: 'forfeit', penalty: 'retreat' }, game.turnId, source);
@@ -100,7 +239,9 @@ test('a drawn text is spent across seats, kinds and levels, including declined c
   game = act(game, roll, game.turnId, source);
   assert.equal(game.phase, 'empty');
   assert.deepEqual(game.drawnTexts, seen);
-  assert.equal(act(open(seats, undefined, source), roll, '0', source).selection.task.text, seen[0]);
+  const fresh = open(seats, undefined, source);
+  fresh.players[0].startReady = true;
+  assert.equal(act(fresh, roll, '0', source).selection.task.text, seen[0]);
 });
 
 test('partner choice favors occupants, one card per landing and no movement on skip', () => {
@@ -122,7 +263,7 @@ test('partner choice favors occupants, one card per landing and no movement on s
 });
 
 test('task refusal labels follow the level drink rule', () => {
-  assert.deepEqual([1, 2, 3, 4, 5].map(forfeitDrinkLabel), ['喝一口', '喝两口', '喝三口', '喝一杯', '不可拒绝']);
+  assert.deepEqual([1, 2, 3, 4, 5].map(forfeitDrinkLabel), ['喝一口', '喝两口', '喝三口', '喝四口', '不可拒绝']);
 });
 
 test('task refusal uses the card level for the drink copy and L5 cannot be refused', () => {

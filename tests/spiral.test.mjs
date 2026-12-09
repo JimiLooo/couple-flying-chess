@@ -10,8 +10,10 @@ const { deck } = newDefaultMatch(data);
 const seats = data.drafts.map((profile, i) => ({ id: profile.id, color: String(i), profile }));
 const roll = { type: 'roll' };
 function landing(game, step, deck) {
-  const players = game.players.map((p) => p.id === game.turnId ? { ...p, step: step - 1 } : p);
-  return advance({ ...game, players }, game.turnId, roll, deck, () => 0);
+  const players = game.players.map((p) => p.id === game.turnId
+    ? { ...p, step: step - 1, ...(step === 1 ? { startReady: true } : {}) }
+    : p);
+  return advance({ ...game, players }, game.turnId, step === 1 ? { type: 'start' } : roll, deck, () => 0);
 }
 
 test('the spiral starts on an empty square, colors each ring by level and only deals cards on task landings', () => {

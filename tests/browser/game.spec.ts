@@ -13,7 +13,7 @@ const pack = (id: string, task: string) => ({
 const legacyKey = 'couples-ludo-game-state';
 async function checkStart(clients: Page[]) {
   for (const p of clients) {
-    await expect(p.getByRole('button', { name: '掷骰子' })).toBeVisible();
+    await expect(p.getByRole('button', { name: /^(掷骰子|出发)$/ })).toBeVisible();
     await expect(p.getByTestId('task-card')).toHaveCount(0);
   }
 }
@@ -47,7 +47,7 @@ test('同屏三人共用一个主题，从开局到首座获胜', async ({ page 
   await page.getByLabel('昵称', { exact: true }).first().fill('树莓');
   await page.getByRole('button', { name: '开始游戏', exact: true }).click();
   await expect(page.getByText('初始饮酒提示：一杯酒四口。')).toBeVisible();
-  const roll = page.getByRole('button', { name: '掷骰子', exact: true });
+  const roll = page.getByRole('button', { name: /^(掷骰子|出发)$/ });
   await expect(page.locator('.board-grid .drink')).toHaveCount(7);
   await expect(page.getByRole('button', { name: /第 48 格，终点挑战，互动，L5/ })).toBeVisible();
   await checkStart([page]);
@@ -60,13 +60,22 @@ test('同屏三人共用一个主题，从开局到首座获胜', async ({ page 
   });
   let choseOccupant = false;
   const drawn = new Set<string>();
-  for (let turn = 1; turn <= 7 * 3 + 1; turn++) {
-    await roll.click();
+  const positions = new Map<string, number>();
+  for (let turn = 1; turn <= 40; turn++) {
+    const heading = await page.getByRole('heading', { level: 1 }).innerText();
+    const actorName = heading.replace(/ 的回合$/, '');
+    const action = roll.first();
+    const actionLabel = await action.getAttribute('aria-label');
+    const starting = actionLabel !== '掷骰子';
+    const from = positions.get(actorName) ?? 0;
+    await action.click();
+    await expect(page.getByTestId('roll-number')).toHaveCount(1);
     await expect(page.getByTestId('roll-number')).toHaveAttribute('data-sequence', String(turn));
-    const step = 6 * Math.ceil(turn / 3);
-    const landing = page.getByRole('button', { name: new RegExp(`^第 ${step} 格，`) });
+    if (!starting && from === 0) continue;
+    const step = starting ? 1 : 48 - Math.abs(48 - (from + 6));
+    positions.set(actorName, step);
+    const landing = page.getByRole('button', { name: new RegExp(`^第 ${step} 格，.*${actorName}`) });
     if (await landing.evaluate(tile => tile.classList.contains('blank'))) {
-      await expect(roll).toBeEnabled();
       await expect(page.getByTestId('task-card')).toHaveCount(0);
       continue;
     }
@@ -86,7 +95,8 @@ test('同屏三人共用一个主题，从开局到首座获胜', async ({ page 
     expect(text).toMatch(/^击掌 L[1-5] 第/);
     expect(drawn.has(text)).toBe(false);
     drawn.add(text);
-    if (turn < 22) await page.getByRole('button', { name: '完成任务' }).click();
+    if (step < 48) await page.getByRole('button', { name: '完成任务' }).click();
+    else break;
   }
   expect(choseOccupant).toBe(true);
   await expect(page.getByRole('heading', { name: '终点挑战' })).toBeVisible();

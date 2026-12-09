@@ -21,7 +21,7 @@ export function isLevel(value: unknown): value is ThemeLevel {
 }
 
 export function forfeitDrinkLabel(level: ThemeLevel): string {
-  return ({ 1: '喝一口', 2: '喝两口', 3: '喝三口', 4: '喝一杯', 5: '不可拒绝' })[level];
+  return ({ 1: '喝一口', 2: '喝两口', 3: '喝三口', 4: '喝四口', 5: '不可拒绝' })[level];
 }
 export function readRules(raw: unknown): TableRules | null {
   if (

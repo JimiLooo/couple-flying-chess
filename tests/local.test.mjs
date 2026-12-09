@@ -185,8 +185,16 @@ test('v7 restores a legacy task in the picker and on the table, and drops its ob
   );
   const id = match.game.turnId;
   const taskStep = match.game.board.findIndex((t) => t.kind === 'interaction' && t.level === 2);
-  match.game.players.find((p) => p.id === id).step = taskStep - 1;
-  match.game = advance(match.game, id, { type: 'roll' }, match.deck, () => 0);
+  const actor = match.game.players.find((p) => p.id === id);
+  actor.step = taskStep - 1;
+  if (taskStep === 1) actor.startReady = true;
+  match.game = advance(
+    match.game,
+    id,
+    taskStep === 1 ? { type: 'start' } : { type: 'roll' },
+    match.deck,
+    () => 0
+  );
   function reloadLegacy() {
     saveLocal(db, { ...data, match });
     const snapshot = JSON.parse(db.getItem(LOCAL_KEY));
@@ -209,6 +217,85 @@ test('v7 restores a legacy task in the picker and on the table, and drops its ob
   broken.match.game.drawnTexts.push('这张题不在本局题库');
   db.setItem(LOCAL_KEY, JSON.stringify(broken));
   assert.equal(loadLocal(db).match, null);
+});
+
+test('refresh preserves the start misses and a six that is ready to start', () => {
+  const db = store();
+  const data = loadLocal(db);
+  const match = newMatch(data.drafts, pack, data.rules);
+  const [missed, ready] = match.game.players;
+  missed.startMisses = 3;
+  ready.startReady = true;
+  match.game.turnId = missed.id;
+  match.game.lastMove = {
+    turnNumber: match.game.turnNumber,
+    playerId: missed.id,
+    from: 0,
+    roll: 2,
+    path: [],
+    start: true,
+  };
+  saveLocal(db, { ...data, match });
+  const restored = loadLocal(db).match?.game;
+  assert.equal(restored?.players.find((p) => p.id === missed.id)?.startMisses, 3);
+  assert.equal(restored?.players.find((p) => p.id === ready.id)?.startReady, true);
+  assert.deepEqual(restored?.lastMove, match.game.lastMove);
+});
+
+test('refresh keeps the miss count so manual departure stays available', () => {
+  const db = store();
+  const data = loadLocal(db);
+  const match = newMatch(data.drafts, pack, data.rules);
+  const actor = match.game.players.find((p) => p.id === match.game.turnId);
+  match.game = advance(match.game, actor.id, { type: 'roll' }, match.deck, () => 0);
+  assert.equal(match.game.phase, 'task');
+  match.game = advance(match.game, match.game.turnId, { type: 'respond', accept: true }, match.deck, () => 0);
+  assert.equal(match.game.phase, 'roll');
+  assert.equal(match.game.players.find((p) => p.id === actor.id).startMisses, 1);
+  assert.equal(match.game.players.find((p) => p.id === actor.id).startReady, undefined);
+  saveLocal(db, { ...data, match });
+  const restored = loadLocal(db).match?.game;
+  assert.equal(restored?.phase, 'roll');
+  assert.equal(restored?.players.find((p) => p.id === actor.id)?.startReady, undefined);
+  assert.equal(restored?.players.find((p) => p.id === actor.id)?.startMisses, 1);
+});
+
+test('refresh keeps a taken-off piece on the start square for its extra roll', () => {
+  const db = store();
+  const data = loadLocal(db);
+  const match = newMatch(data.drafts, pack, data.rules);
+  const actor = match.game.players.find((p) => p.id === match.game.turnId);
+  match.game.players.find((p) => p.id === actor.id).startMisses = 1;
+  match.game = advance(match.game, actor.id, { type: 'ready' }, match.deck, () => 0);
+  const takenOff = match.game.players.find((p) => p.id === actor.id);
+  assert.equal(takenOff.step, 0);
+  assert.equal(takenOff.airborne, true);
+  assert.equal(match.game.turnId, actor.id);
+  saveLocal(db, { ...data, match });
+  const restored = loadLocal(db).match?.game;
+  const piece = restored?.players.find((p) => p.id === actor.id);
+  assert.equal(piece?.step, 0);
+  assert.equal(piece?.airborne, true);
+  assert.equal(restored?.turnId, actor.id);
+  assert.equal(restored?.phase, 'roll');
+  assert.deepEqual(restored?.lastMove, match.game.lastMove);
+});
+
+test('refresh preserves the start-failure card waiting on the start square', () => {
+  const db = store();
+  const data = loadLocal(db);
+  const match = newMatch(data.drafts, pack, data.rules);
+  const actor = match.game.players.find((p) => p.id === match.game.turnId);
+  match.game = advance(match.game, actor.id, { type: 'roll' }, match.deck, () => 0);
+  assert.equal(match.game.phase, 'task');
+  assert.equal(match.game.players.find((p) => p.id === actor.id).step, 0);
+  assert.deepEqual(match.game.drawnTexts, [pack.tasks[0].text]);
+  saveLocal(db, { ...data, match });
+  const restored = loadLocal(db).match?.game;
+  assert.equal(restored?.phase, 'task');
+  assert.equal(restored?.pending?.text, match.game.pending?.text);
+  assert.equal(restored?.players.find((p) => p.id === actor.id).step, 0);
+  assert.deepEqual(restored?.drawnTexts, match.game.drawnTexts);
 });
 
 test('merging old categories keeps a dealt card across refreshes even when its tile now prefers a different kind', () => {
@@ -331,8 +418,10 @@ test('refresh keeps a spent task through a higher-level draw and a turn change',
   }
   function landOnL1(game) {
     const step = game.board.findIndex((t) => t.level === 1 && t.kind === 'interaction');
-    const players = game.players.map(p => p.id === game.turnId ? { ...p, step: step - 1 } : p);
-    return advance({ ...game, players }, game.turnId, { type: 'roll' }, deck, () => 0);
+    const players = game.players.map(p => p.id === game.turnId
+      ? { ...p, step: step - 1, ...(step === 1 ? { startReady: true } : {}) }
+      : p);
+    return advance({ ...game, players }, game.turnId, step === 1 ? { type: 'start' } : { type: 'roll' }, deck, () => 0);
   }
   let game = reload(landOnL1(match.game));
   assert.deepEqual(game.drawnTexts, [tasks[0].text]);

@@ -39,8 +39,10 @@ test('each default landing deals an authored card at its level or resolves a spe
   const { game, deck } = newMatch(drafts, PLAYABLE_THEMES[0]);
   assert.deepEqual(game.rules, { drink: true, maxLevel: 5 });
   for (let step = 1; step <= 48; step++) {
-    const players = game.players.map((p) => p.id === game.turnId ? { ...p, step: step - 1 } : p);
-    const landed = advance({ ...game, players }, game.turnId, { type: 'roll' }, deck, () => 0);
+    const players = game.players.map((p) => p.id === game.turnId
+      ? { ...p, step: step - 1, ...(step === 1 ? { startReady: true } : {}) }
+      : p);
+    const landed = advance({ ...game, players }, game.turnId, step === 1 ? { type: 'start' } : { type: 'roll' }, deck, () => 0);
     const tile = game.board[step];
     if (tile.kind === 'drink' || tile.kind === 'blank') {
       assert.equal(landed.phase, tile.kind === 'drink' ? 'drink' : 'roll');
@@ -59,8 +61,10 @@ test('a missing level in a personal pack leaves the landing playable without dra
   const sparse = { ...own, tasks: [{ ...own.tasks[0], kind: 'interaction' }] };
   const { game, deck } = newMatch(drafts, sparse);
   const step = game.board.findIndex((tile) => tile.level === 3 && tile.kind === 'interaction');
-  const players = game.players.map((p) => p.id === game.turnId ? { ...p, step: step - 1 } : p);
-  const landed = advance({ ...game, players }, game.turnId, { type: 'roll' }, deck, () => 0);
+  const players = game.players.map((p) => p.id === game.turnId
+    ? { ...p, step: step - 1, ...(step === 1 ? { startReady: true } : {}) }
+    : p);
+  const landed = advance({ ...game, players }, game.turnId, step === 1 ? { type: 'start' } : { type: 'roll' }, deck, () => 0);
   assert.equal(landed.phase, 'empty');
   assert.equal(landed.selection, null);
   assert.deepEqual(landed.drawnTexts, game.drawnTexts);
@@ -80,8 +84,10 @@ test('preparation rejects a pack with no usable cards without crossing a level c
   assert.equal(deck.tasks[0].kind, 'interaction');
   const regular = game.board.findIndex((t, i) => i < 48 && t.kind === 'interaction' && t.level === 2);
   for (const step of [regular, 48]) {
-    const players = game.players.map((p) => p.id === game.turnId ? { ...p, step: step - 1 } : p);
-    const card = advance({ ...game, players }, game.turnId, { type: 'roll' }, deck, () => 0);
+    const players = game.players.map((p) => p.id === game.turnId
+      ? { ...p, step: step - 1, ...(step === 1 ? { startReady: true } : {}) }
+      : p);
+    const card = advance({ ...game, players }, game.turnId, step === 1 ? { type: 'start' } : { type: 'roll' }, deck, () => 0);
     assert.equal(card.pending.kind, 'interaction');
     assert.equal('canRedraw' in card.pending, false);
     const settled = advance(card, card.turnId, { type: 'respond', accept: true }, deck);

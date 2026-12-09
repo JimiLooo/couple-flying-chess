@@ -53,11 +53,6 @@ const RAW_TRIO_THEMES: AuthoredPack[] = [
         target: "all",
       },
       {
-        text: "{男生}必须隔着衣物同时摸{女生1}和{女生2}的胸部10秒。",
-        main: "male",
-        target: "all",
-      },
-      {
         text: "{男生}必须和系统指定的一个人石头剪刀布，输的人脱一件衣物。",
         main: "male",
         target: "random",
@@ -75,11 +70,6 @@ const RAW_TRIO_THEMES: AuthoredPack[] = [
       },
       // ---------- 女生被抽中（以女生1为例，女生2被抽中时替换占位符即可） ----------
       {
-        text: "{女生1}必须和{男生}石头剪刀布，输的人脱一件衣物。",
-        main: "female1",
-        target: "male",
-      },
-      {
         text: "{女生1}必须说出你最想看{男生}对{女生2}做什么，说完后问{男生}愿不愿意现在做。",
         main: "female1",
         target: "all",
@@ -93,12 +83,6 @@ const RAW_TRIO_THEMES: AuthoredPack[] = [
         text: "{女生1}必须和顺位下一位玩家十指紧扣，直到该玩家的回合",
         main: "female1",
         target: "next",
-      },
-
-      {
-        text: "{女生1}必须和{女生2}互相摸对方的胸部各10秒。",
-        main: "female1",
-        target: "otherFemale",
       },
       {
         text: "{女生1}必须和{女生2}石头剪刀布，输的人脱一件衣物。",
@@ -121,6 +105,11 @@ const RAW_TRIO_THEMES: AuthoredPack[] = [
         text: "{男生}必须轻轻咬住系统指定的一名女生的耳垂5秒。",
         main: "male",
         target: "random",
+      },
+      {
+        text: "{男生}必须隔着衣物同时摸{女生1}和{女生2}的胸部10秒。",
+        main: "male",
+        target: "all",
       },
       {
         text: "{男生}必须用舌尖舔过系统指定的一名女生的嘴唇一圈。",
@@ -153,6 +142,11 @@ const RAW_TRIO_THEMES: AuthoredPack[] = [
         text: "{女生1}必须当着两人的面，用最直白的话说出自己现在最想被摸的地方。",
         main: "female1",
         target: "all",
+      },
+      {
+        text: "{女生1}必须和{女生2}互相摸对方的胸部各10秒。",
+        main: "female1",
+        target: "otherFemale",
       },
       {
         text: "{女生1}必须让{男生}摸自己的乳头10秒，期间不能躲开。",

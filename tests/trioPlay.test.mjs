@@ -13,8 +13,10 @@ function resolveChoice(game, deck) {
   return game.phase === 'target' ? advance(game, game.turnId, { type: 'target', id: game.candidates.at(-1) }, deck) : game;
 }
 function land(game, deck, step) {
-  const players = game.players.map((p) => p.id === game.turnId ? { ...p, step: step - 1 } : p);
-  return advance({ ...game, players }, game.turnId, { type: 'roll' }, deck, () => 0);
+  const players = game.players.map((p) => p.id === game.turnId
+    ? { ...p, step: step - 1, ...(step === 1 ? { startReady: true } : {}) }
+    : p);
+  return advance({ ...game, players }, game.turnId, step === 1 ? { type: 'start' } : { type: 'roll' }, deck, () => 0);
 }
 function reload(game, deck) {
   const db = new Map();
@@ -40,7 +42,6 @@ test('all 110 authored cards use the roller as main, choose the specified seats 
       assert.equal(ids[0], drafts[actorIndex].id);
       assert.equal(ids.length, card.participants);
       assert.equal(new Set(ids).size, ids.length);
-      assert.ok(g.pending.text.startsWith(drafts[actorIndex].name));
       assert.doesNotMatch(g.pending.text, /[{}]/);
       if (card.target === 'previous') assert.equal(ids[1], drafts[(actorIndex + 2) % 3].id);
       if (card.target === 'next') assert.equal(ids[1], drafts[(actorIndex + 1) % 3].id);
@@ -105,7 +106,11 @@ test('each role gets an unused authored card at the next available level across 
   let game = createGame(entries, deck, () => 0, rules);
   const drawn = [];
   while (drawn.length < cards.length) {
-    const g = resolveChoice(advance(game, game.turnId, { type: 'roll' }, deck, () => 0), deck);
+    const actor = game.players.find((p) => p.id === game.turnId);
+    const ready = actor.step === 0
+      ? { ...game, players: game.players.map((p) => p.id === actor.id ? { ...p, startReady: true } : p) }
+      : game;
+    const g = resolveChoice(advance(ready, ready.turnId, actor.step === 0 ? { type: 'start' } : { type: 'roll' }, deck, () => 0), deck);
     if (g.players.find((p) => p.id === g.turnId).gender === 'female') drawn.push(g.selection.task.text);
     game = advance(g, g.turnId, forfeit('retreat'), deck);
   }

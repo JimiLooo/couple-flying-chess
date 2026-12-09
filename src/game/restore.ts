@@ -49,6 +49,28 @@ function restoreMove(raw: unknown, players: Piece[]): Game['lastMove'] {
   if (raw === null) return null;
   if (
     isRecord(raw) &&
+    raw.start === true &&
+    typeof raw.playerId === 'string' &&
+    players.some((p) => p.id === raw.playerId) &&
+    inRange(raw.turnNumber, 1, Number.MAX_SAFE_INTEGER) &&
+    inRange(raw.from, 0, 0) &&
+    inRange(raw.roll, 0, 6) &&
+    Array.isArray(raw.path) &&
+    // Older saves entered at step 1; takeoff now stays on the start square.
+    JSON.stringify(raw.path) === (raw.roll === 0 && raw.path[0] === 1 ? '[1]' : '[]')
+  ) {
+    return {
+      playerId: raw.playerId,
+      turnNumber: raw.turnNumber,
+      from: 0,
+      roll: raw.roll,
+      path: raw.roll === 0 && raw.path[0] === 1 ? [1] : [],
+      start: true,
+    };
+  }
+  if (
+    isRecord(raw) &&
+    raw.start === undefined &&
     typeof raw.playerId === 'string' &&
     players.some((p) => p.id === raw.playerId) &&
     inRange(raw.turnNumber, 1, Number.MAX_SAFE_INTEGER) &&
@@ -88,12 +110,24 @@ export function restoreGame(
       !isRecord(p) ||
       typeof p.id !== 'string' ||
       typeof p.color !== 'string' ||
-      !inRange(p.step, 0, 48)
+      !inRange(p.step, 0, 48) ||
+      (p.airborne !== undefined && p.airborne !== true) ||
+      (p.airborne === true && p.step !== 0) ||
+      (p.startMisses !== undefined && !inRange(p.startMisses, 0, 3)) ||
+      (p.startReady !== undefined && p.startReady !== true)
     )
       return null;
     const gender =
       version === 3 && p.gender === undefined ? drafts.find((d) => d.id === p.id)?.gender : p.gender;
-    players.push({ ...validateIdentity({ ...p, gender }), id: p.id, color: p.color, step: p.step });
+    players.push({
+      ...validateIdentity({ ...p, gender }),
+      id: p.id,
+      color: p.color,
+      step: p.step,
+      ...(p.airborne ? { airborne: true } : {}),
+      ...(p.startMisses ? { startMisses: p.startMisses } : {}),
+      ...(p.startReady ? { startReady: true } : {}),
+    });
   }
   const actor = players.find((p) => p.id === raw.turnId);
   if (!actor || !inRange(raw.turnNumber, 1, Number.MAX_SAFE_INTEGER)) return null;
@@ -185,9 +219,13 @@ export function restoreGame(
     return null;
   game.phase = phase;
   game.winnerId = phase === 'won' ? actor.id : null;
-  if (phase === 'task' && !inRange(actor.step, 1, 47)) return null;
+  // A missed start deals one L1 card while the piece still waits on the start square.
+  const missedStartCard = version === 7 && actor.step === 0 && game.lastMove?.start === true &&
+    game.lastMove.roll >= 1 && game.lastMove.roll <= 5 &&
+    (actor.startReady === true || (actor.startMisses ?? 0) >= 1);
+  if (phase === 'task' && !inRange(actor.step, 1, 47) && !missedStartCard) return null;
   if (phase === 'finish' && actor.step !== 48) return null;
-  if (phase === 'target' && actor.step === 0) return null;
+  if (phase === 'target' && actor.step === 0 && !missedStartCard) return null;
   if (version === 3) {
     if (!raw.board.every((t) => ['blank', 'lucky', 'trap'].includes(t))) return null;
     return phase === 'roll' || phase === 'won' ? game : dealLanding(game, deck, Math.random);
@@ -211,10 +249,28 @@ export function restoreGame(
   if (phase === 'roll' || (phase === 'won' && raw.pending === null))
     return raw.pending === null && raw.selection === null ? game : null;
 
+  if ((phase === 'drink' || phase === 'empty') && actor.step === 0) {
+    const move = game.lastMove;
+    if (
+      !move?.start ||
+      move.playerId !== actor.id ||
+      move.roll < 1 ||
+      move.roll > 5 ||
+      (actor.startReady !== true && (actor.startMisses ?? 0) < 1) ||
+      raw.pending !== null ||
+      raw.selection !== null
+    )
+      return null;
+    return game;
+  }
+
   // Never trust a saved card as a source. Recover it from the selected deck or,
   // for an older save, replace the retired draw at the same position and turn.
-  const group = game.board[actor.step];
-  if (group.kind === 'start' || group.kind === 'blank') return null;
+  let group = game.board[actor.step];
+  if (group.kind === 'start') {
+    if (!missedStartCard) return null;
+    group = { kind: 'interaction', level: 1 };
+  } else if (group.kind === 'blank') return null;
   if (phase === 'drink' || phase === 'empty') {
     if (raw.pending !== null || raw.selection !== null || (phase === 'drink') !== (group.kind === 'drink')) return null;
     if (phase === 'empty' && drawPool(deck, group, actor.gender, game.rules, history).length)
