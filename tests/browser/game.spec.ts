@@ -46,6 +46,7 @@ test('同屏三人共用一个主题，从开局到首座获胜', async ({ page 
   await expect(page.getByRole('combobox')).toHaveCount(0);
   await page.getByLabel('昵称', { exact: true }).first().fill('树莓');
   await page.getByRole('button', { name: '开始游戏', exact: true }).click();
+  await expect(page.getByText('初始饮酒提示：一杯酒四口。')).toBeVisible();
   const roll = page.getByRole('button', { name: '掷骰子', exact: true });
   await expect(page.locator('.board-grid .drink')).toHaveCount(7);
   await expect(page.getByRole('button', { name: /第 48 格，终点挑战，互动，L5/ })).toBeVisible();
@@ -91,8 +92,8 @@ test('同屏三人共用一个主题，从开局到首座获胜', async ({ page 
   await expect(page.getByRole('heading', { name: '终点挑战' })).toBeVisible();
   await expect(page.getByTestId('task-text')).toHaveText(/^击掌 L5/);
   await expect(page.getByRole('button', { name: '完成终点挑战' })).toBeEnabled();
-  await page.getByRole('button', { name: '放弃终点挑战' }).click();
-  await page.getByRole('button', { name: '喝一口 · 留在终点' }).click();
+  await expect(page.getByRole('button', { name: '放弃终点挑战' })).toHaveCount(0);
+  await page.getByRole('button', { name: '完成终点挑战' }).click();
   const win = page.getByRole('dialog', { name: '树莓 获胜' });
   await expect(win).toBeVisible();
   await win.getByRole('button', { name: '再来一局' }).click();

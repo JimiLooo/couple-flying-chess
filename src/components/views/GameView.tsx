@@ -154,6 +154,9 @@ export function GameView({
             掷骰子
           </button>
         </div>
+        {!animated && !game.lastMove && game.turnNumber === 1 && (
+          <p className="hint" role="status">初始饮酒提示：一杯酒四口。</p>
+        )}
         {!animated && landedOnBlank && <p className="hint" role="status">落在空白格，轮到{actor.name}掷骰。</p>}
         {!winner && result && <p className="hint" role="status">{result}</p>}
         {!animated && (game.phase === 'drink' || game.phase === 'empty') && (

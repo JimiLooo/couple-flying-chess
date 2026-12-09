@@ -52,8 +52,8 @@ test('all 110 authored cards use the roller as main, choose the specified seats 
 });
 
 test('declining locks the card, only the roller settles it, and both options survive refresh', () => {
-  const deck = validateDeck(DEFAULT_THEMES[4]);
-  const ready = createGame(entries, deck, () => 0, rules);
+  const deck = validateDeck(DEFAULT_THEMES[3]);
+  const ready = createGame(entries, deck, () => 0, { ...rules, maxLevel: 4 });
   ready.players[0].step = 46;
   for (const [random, step] of [[0.72, 45], [0.2, 48]]) {
     const g = resolveChoice(advance(ready, ready.turnId, { type: 'roll' }, deck, () => random), deck);

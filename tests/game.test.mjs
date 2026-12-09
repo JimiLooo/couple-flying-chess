@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame, advance, movementPath } from '../src/game/engine.ts';
 import { validateDeck, validateIdentity } from '../src/game/profile.ts';
 import { readTask } from '../src/game/tasks.ts';
+import { forfeitDrinkLabel } from '../src/game/rules.ts';
 
 const seats = ['阿林', '小满', '阿禾'].map((name, i) => ({
   id: String(i),
@@ -120,6 +121,10 @@ test('partner choice favors occupants, one card per landing and no movement on s
   assert.deepEqual(act(g, roll, '0', duo).pending.participantIds, ['0', '1']);
 });
 
+test('task refusal labels follow the level drink rule', () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(forfeitDrinkLabel), ['喝一口', '喝两口', '喝三口', '喝一杯', '不可拒绝']);
+});
+
 test('task refusal uses the card level for the drink copy and L5 cannot be refused', () => {
   for (const level of [1, 2, 3, 4]) {
     const source = pack(make(`L${level}`, 1, 'interaction', level));
@@ -178,8 +183,7 @@ test('only final landing counts after a bounce and resolving the finish card awa
   assert.equal(win.winnerId, null);
   assert.equal(act(win, done).winnerId, '0');
   assert.ok(win.pending.text);
-  assert.equal(act(win, skip).winnerId, '0');
-  assert.equal(act(win, skip).pending, null);
+  assert.throws(() => act(win, skip), /L5.*不能拒绝/);
   assert.throws(() => act(win, roll));
 });
 

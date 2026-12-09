@@ -229,7 +229,7 @@ function finishCard(game: Game, deck: TaskDeck, penalty?: Forfeit): Game {
 function respond(game: Game, actorId: string, action: GameAction, deck: TaskDeck): Game {
   const card = game.pending!;
   if (!card.participantIds.includes(actorId)) throw new Error('请由本张卡的参与者操作');
-  if (card.declined) throw new Error('任务已放弃，请选择回退或喝一口');
+  if (card.declined) throw new Error('任务已放弃，请选择回退或喝酒结算');
   if (action.type === 'respond' && action.accept === false) {
     if (card.level === 5) throw new Error('L5任务不能拒绝');
     return { ...game, pending: { ...card, declined: true } };
@@ -256,7 +256,7 @@ export function advance(
     if (actorId !== game.turnId) throw new Error('请由本回合玩家选择放弃后的结算方式');
     const taskLevel = game.pending?.level ?? game.selection?.task.level;
     if (taskLevel === 5) throw new Error('L5任务不能拒绝');
-    if (action.penalty !== 'retreat' && action.penalty !== 'drink') throw new Error('请选择回退或喝一口');
+    if (action.penalty !== 'retreat' && action.penalty !== 'drink') throw new Error('请选择回退或喝酒结算');
     return finishCard(game, deck, action.penalty);
   }
   if (game.pending) return respond(game, actorId, action, deck);

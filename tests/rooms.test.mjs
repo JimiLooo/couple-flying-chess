@@ -413,7 +413,7 @@ test('rematch requires all three original seats online and starts from zero', as
     const actor = peers.find((p) => p.session.id === turnId);
     const action =
       phase === 'task' || phase === 'finish'
-        ? { type: 'forfeit', penalty: 'drink' }
+        ? room.game.pending.level === 5 ? { type: 'respond', accept: true } : { type: 'forfeit', penalty: 'drink' }
         : phase === 'drink' || phase === 'empty' ? { type: 'respond', accept: true }
         : phase === 'target'
           ? { type: 'target', id: candidates[0] }
