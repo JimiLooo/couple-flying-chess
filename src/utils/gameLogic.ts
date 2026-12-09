@@ -1,4 +1,4 @@
-import { TileType, PathCoord } from '../types';
+import type { PathCoord } from '../types/index.ts';
 
 const GRID_SIZE = 7;
 const TILES_COUNT = 49;
@@ -29,41 +29,4 @@ export function generateSpiralPath(): PathCoord[] {
   }
 
   return path;
-}
-
-export function generateBoardMap(): TileType[] {
-  const boardMap: TileType[] = new Array(TILES_COUNT).fill('blank');
-  
-  const availableIndices = [];
-  for (let i = 1; i < TILES_COUNT - 1; i++) {
-    availableIndices.push(i);
-  }
-
-  for (let i = availableIndices.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [availableIndices[i], availableIndices[j]] = [availableIndices[j], availableIndices[i]];
-  }
-
-  for (let i = 0; i < 16; i++) {
-    boardMap[availableIndices[i]] = 'lucky';
-  }
-  for (let i = 16; i < 32; i++) {
-    boardMap[availableIndices[i]] = 'trap';
-  }
-
-  return boardMap;
-}
-
-export function calculateNewPosition(current: number, steps: number): number {
-  let target = current + steps;
-
-  if (target >= 48) {
-    target = 48 - (target - 48);
-  }
-
-  return target;
-}
-
-export function rollDice(): number {
-  return Math.floor(Math.random() * 6) + 1;
 }

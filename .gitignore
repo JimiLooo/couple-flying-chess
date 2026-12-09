@@ -21,3 +21,8 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Browser test artifacts
+/test-results/
+/playwright-report/
+/playwright/.cache/

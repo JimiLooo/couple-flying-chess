@@ -6,15 +6,9 @@ interface ThemesViewProps {
   onEditTheme: (themeId: string) => void;
 }
 
-const audienceLabel: Record<Theme['audience'], string> = {
-  common: '通用',
-  male: '仅男方',
-  female: '仅女方'
-};
-
 export function ThemesView({ themes, onCreateTheme, onEditTheme }: ThemesViewProps) {
   return (
-    <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar pb-24">
+    <div className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar">
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-2xl font-bold text-white">任务主题库</h2>
         <button
@@ -35,11 +29,7 @@ export function ThemesView({ themes, onCreateTheme, onEditTheme }: ThemesViewPro
               <div>
                 <div className="text-white font-semibold">{theme.name}</div>
                 <div className="text-xs text-gray-500 mt-1">{theme.desc}</div>
-                <div className="mt-2 inline-flex items-center gap-2">
-                  <div className="bg-white/10 px-2 py-1 rounded text-[10px] text-gray-300">
-                    {audienceLabel[theme.audience]}
-                  </div>
-                </div>
+                {theme.level && <div className="mt-2 text-xs text-gray-400">原主题等级 L{theme.level}</div>}
               </div>
               <div className="bg-white/10 px-2 py-1 rounded text-[10px] text-gray-300">
                 {theme.tasks.length}卡
